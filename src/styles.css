@@ -454,3 +454,26 @@ code { background: var(--bg-2); padding: 0.05rem 0.35rem; border-radius: 0.35rem
 .sync-chip.syncing svg { animation: pulse 1s infinite; color: var(--accent); }
 .sync-chip.error { color: var(--bad); }
 .sync-foot.offline svg { color: var(--ink-3); }
+
+/* ---------- Cuenta ---------- */
+.auth-screen { position: fixed; inset: 0; z-index: 60; background: var(--bg); overflow-y: auto; display: flex; justify-content: center; align-items: flex-start; padding: calc(2.5rem + var(--safe-t)) 1.25rem calc(2rem + var(--safe-b)); animation: sheet-in 0.45s var(--ios) backwards; }
+.auth-card { width: 100%; max-width: 26rem; position: relative; display: flex; flex-direction: column; }
+.auth-back { position: absolute; left: -0.5rem; top: -1.6rem; }
+.auth-mark { width: 3rem; height: 3rem; border-radius: 1rem; background: var(--ink); color: var(--bg); display: grid; place-items: center; margin: 1.5rem 0 1rem; }
+.auth-title { font-family: var(--serif); font-weight: var(--tw, 500); font-size: 2.2rem; line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 0.5rem; }
+.auth-sub { margin: 0 0 1.4rem; font-size: 0.95rem; }
+.auth-form, .auth-actions { display: flex; flex-direction: column; gap: 0.8rem; }
+.auth-actions { margin: 0.6rem 0 1rem; }
+.auth-field { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.82rem; font-weight: 600; color: var(--ink-2); }
+.auth-input { position: relative; display: flex; }
+.auth-input input { width: 100%; padding: 0.8rem 0.95rem; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--surface); outline: none; font-size: 1rem; font-weight: 400; color: var(--ink); }
+.auth-input input:focus { border-color: var(--accent); }
+.auth-show { position: absolute; right: 0.4rem; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--accent); font-size: 0.8rem; padding: 0.4rem 0.6rem; font-weight: 600; }
+.auth-field small { font-weight: 400; }
+.auth-err { color: var(--bad); font-size: 0.88rem; background: color-mix(in srgb, var(--bad) 10%, transparent); padding: 0.6rem 0.8rem; border-radius: var(--radius-sm); }
+.auth-note { margin-top: 0.4rem; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
+.btn.primary:disabled { opacity: 0.45; }
+.recovery-code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 1.35rem; font-weight: 600; letter-spacing: 0.06em; text-align: center; background: var(--surface); border: 1px dashed var(--line-2); border-radius: var(--radius); padding: 1.2rem 0.6rem; margin-bottom: 0.9rem; user-select: all; word-break: break-all; }
+.invite-row { display: flex; align-items: center; gap: 0.3rem; padding: 0.55rem 0; border-top: 1px solid var(--line); }
+.invite-code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-weight: 600; letter-spacing: 0.04em; }

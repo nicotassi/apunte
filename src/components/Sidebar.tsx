@@ -3,6 +3,7 @@ import { useStore, addFolder, renameFolder, deleteFolder, moveFolder, syncNow } 
 import { navigate, type Route } from '../lib/router';
 import { folderRows, withDescendants } from '../lib/folders';
 import { Icon } from './Icons';
+import { useAuthUI } from '../lib/authui';
 import { Sheet, SheetItem } from './ui';
 import { ago, isBlank } from '../lib/util';
 
@@ -79,6 +80,7 @@ export function Sidebar({ route, open, onClose }: { route: Route; open: boolean;
 
   const syncLabel = sync.status === 'off' ? 'Solo en este dispositivo'
     : sync.status === 'offline' ? 'Sin conexión · se sincroniza al volver'
+    : sync.status === 'login' ? 'Volvé a iniciar sesión'
     : sync.status === 'syncing' ? 'Sincronizando…'
     : sync.status === 'error' ? sync.msg
     : sync.at ? `Sincronizado ${ago(sync.at)}` : 'Conectado a GitHub';
@@ -137,7 +139,7 @@ export function Sidebar({ route, open, onClose }: { route: Route; open: boolean;
           {item(false, 'settings', 'Ajustes', undefined, () => { navigate({ view: route.view, arg: route.arg, settings: true }); onClose(); })}
         </div>
 
-        <button className={`sync-foot ${sync.status}`} onClick={() => (sync.status === 'off' ? go({ view: route.view, arg: route.arg, settings: true } as Route) : void syncNow())} type="button">
+        <button className={`sync-foot ${sync.status}`} onClick={() => (sync.status === 'login' ? (onClose(), useAuthUI.getState().open('login')) : sync.status === 'off' ? go({ view: route.view, arg: route.arg, settings: true } as Route) : void syncNow())} type="button">
           <Icon name="cloud" size={16} />
           <span>{syncLabel}</span>
         </button>

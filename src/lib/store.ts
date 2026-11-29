@@ -6,6 +6,8 @@ import { withDescendants } from './folders';
 import { normTitle, renameLinksInBody } from './wikilinks';
 import { GitHubRemote, OfflineError, parseRepo, runSync, SyncError, type SyncIO } from './sync';
 import { getImageBytes, imageNames, putImageBytes } from './images';
+import { AccountError, loadAdminFlag, signOut, useAccount, type Session } from './account';
+import { runCloudSync, SupabaseRemote, type CloudIO, type CloudState } from './cloudsync';
 
 const SETTINGS_KEY = 'apunte.settings';
 
@@ -18,7 +20,7 @@ function loadSettings(): Settings {
   }
 }
 
-export type SyncStatus = 'off' | 'idle' | 'syncing' | 'ok' | 'error' | 'offline';
+export type SyncStatus = 'off' | 'idle' | 'syncing' | 'ok' | 'error' | 'offline' | 'login';
 
 interface State {
   ready: boolean;
@@ -68,26 +70,28 @@ let initPromise: Promise<void> | null = null;
  */
 export function initStore(): Promise<void> {
   return (initPromise ??= (async () => {
-    const [notes, folders, sync] = await Promise.all([db.getAll<Note>('notes'), db.getAll<Folder>('folders'), db.kvGet<SyncState>('sync')]);
+    const [notes, folders, sync, cloud] = await Promise.all([db.getAll<Note>('notes'), db.getAll<Folder>('folders'), db.kvGet<SyncState>('sync'), db.kvGet<CloudState>('cloudsync')]);
     syncState = sync ?? { files: {}, lastAt: 0 };
+    cloudState = cloud ?? EMPTY_CLOUD;
     set({
       ready: true,
       notes: Object.fromEntries(notes.map((n) => [n.id, n])),
       folders: Object.fromEntries(folders.map((f) => [f.id, f])),
       syncStatus: syncConfigured() ? (navigator.onLine ? 'idle' : 'offline') : 'off',
       syncMessage: syncConfigured() && !navigator.onLine ? 'Sin conexión: se sincroniza cuando vuelva' : '',
-      syncAt: syncState.lastAt,
+      syncAt: Math.max(syncState.lastAt, cloudState.lastAt),
     });
     window.addEventListener('pagehide', flushAll);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') flushAll();
-      else if (syncConfigured() && get().settings.sync.auto && (Date.now() - get().syncAt > 60_000 || get().syncStatus === 'offline' || get().syncStatus === 'error')) void syncNow();
+      else if (autoSyncOn() && (Date.now() - get().syncAt > 60_000 || get().syncStatus === 'offline' || get().syncStatus === 'error')) void syncNow();
     });
     // Cuando vuelve internet (o se recupera la señal), se sincroniza solo.
-    window.addEventListener('online', () => { if (syncConfigured() && get().settings.sync.auto) void syncNow(); });
+    window.addEventListener('online', () => { if (autoSyncOn()) void syncNow(); });
     window.addEventListener('offline', () => { if (syncConfigured()) set({ syncStatus: 'offline', syncMessage: 'Sin conexión: se sincroniza cuando vuelva' }); });
     // Segundo paso: con la pantalla ya dibujada, se trae lo de la nube y se mezcla con lo local.
-    if (syncConfigured() && get().settings.sync.auto) setTimeout(() => void syncNow(), 600);
+    if (autoSyncOn()) setTimeout(() => void syncNow(), 600);
+    if (useAccount.getState().session) void loadAdminFlag();
   })());
 }
 
@@ -96,7 +100,7 @@ export function initStore(): Promise<void> {
 export function setSettings(patch: Partial<Settings>) {
   const s = { ...get().settings, ...patch };
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* sin almacenamiento */ }
-  set({ settings: s, syncStatus: syncConfigured(s) ? (get().syncStatus === 'off' ? 'idle' : get().syncStatus) : 'off' });
+  set({ settings: s, syncStatus: syncConfigured() || githubConfigured(s) ? (get().syncStatus === 'off' ? 'idle' : get().syncStatus) : 'off' });
 }
 
 /* ───────────── Notas ───────────── */
@@ -234,19 +238,97 @@ export function deleteFolder(id: string) {
 /* ───────────── Sincronización con GitHub ───────────── */
 
 let syncState: SyncState = { files: {}, lastAt: 0 };
+const EMPTY_CLOUD: CloudState = { uid: '', rows: {}, lastRev: 0, lastAt: 0 };
+let cloudState: CloudState = EMPTY_CLOUD;
 let syncing = false;
 let again = false;
 
-export function syncConfigured(s: Settings = get().settings): boolean {
+/** ¿Está conectada la copia en GitHub? */
+export function githubConfigured(s: Settings = get().settings): boolean {
   return !!parseRepo(s.sync.repo) && !!s.sync.token.trim();
 }
+/** ¿Hay una cuenta con sesión iniciada? */
+export const cloudOn = () => !!useAccount.getState().session;
+/** ¿Se sincroniza con algo (la cuenta, GitHub o ambos)? */
+export const syncConfigured = () => cloudOn() || githubConfigured();
+const autoSyncOn = () => cloudOn() || (githubConfigured() && get().settings.sync.auto);
 
 const scheduleSync = debounce(() => {
-  if (syncConfigured() && get().settings.sync.auto && navigator.onLine) void syncNow();
+  if (autoSyncOn() && navigator.onLine) void syncNow();
 }, 4000);
 
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** Acceso de la sincronización a las notas, carpetas e imágenes de este teléfono. */
+function localIO() {
+  return {
+    notes: () => Object.values(get().notes),
+    folders: () => Object.values(get().folders),
+    imageNames,
+    getImage: getImageBytes,
+    putImage: putImageBytes,
+  };
+}
+async function applyLocal(upsert: Note[], remove: string[], newFolders: Folder[]) {
+  const notes = { ...get().notes };
+  const folders = { ...get().folders };
+  for (const f of newFolders) { folders[f.id] = f; await db.put('folders', f); }
+  for (const n of upsert) { notes[n.id] = n; await db.put('notes', n); }
+  for (const id of remove) { delete notes[id]; await db.del('notes', id); }
+  set({ notes, folders });
+}
+
+type Outcome = { kind: 'ok'; msg: string } | { kind: 'offline' } | { kind: 'login'; msg: string } | { kind: 'error'; msg: string };
+const describe = (r: { pushed: number; pulled: number; removed: number; conflicts: number }) =>
+  [r.pushed && `${r.pushed} subida(s)`, r.pulled && `${r.pulled} bajada(s)`, r.removed && `${r.removed} borrada(s)`, r.conflicts && `${r.conflicts} conflicto(s)`].filter(Boolean).join(', ');
+function classify(e: unknown): Outcome {
+  if (e instanceof OfflineError) return { kind: 'offline' };
+  if (e instanceof AccountError) return { kind: 'login', msg: e.message };
+  if (e instanceof SyncError) return { kind: e.message.includes('Volvé a iniciar sesión') ? 'login' : 'error', msg: e.message };
+  return { kind: 'error', msg: `Error al sincronizar: ${(e as Error).message}` };
+}
+
+async function syncCloud(): Promise<Outcome> {
+  const session = useAccount.getState().session;
+  if (!session) return { kind: 'ok', msg: '' };
+  const io: CloudIO = {
+    ...localIO(),
+    state: () => cloudState,
+    apply: async ({ upsert, remove, newFolders, state }) => {
+      await applyLocal(upsert, remove, newFolders);
+      cloudState = state;
+      await db.kvSet('cloudsync', state);
+    },
+  };
+  try {
+    const r = await runCloudSync(new SupabaseRemote(session.user.id), io, session.user.id);
+    return { kind: 'ok', msg: describe(r) };
+  } catch (e) {
+    return classify(e);
+  }
+}
+
+async function syncGithub(): Promise<Outcome> {
+  const { sync } = get().settings;
+  const io: SyncIO = {
+    ...localIO(),
+    state: () => syncState,
+    setState: async (s) => { syncState = s; await db.kvSet('sync', s); },
+    apply: async ({ upsert, remove, newFolders, state }) => {
+      await applyLocal(upsert, remove, newFolders);
+      syncState = state;
+      await db.kvSet('sync', state);
+    },
+  };
+  try {
+    const r = await runSync(new GitHubRemote(parseRepo(sync.repo), sync.token.trim(), sync.branch.trim()), io);
+    return { kind: 'ok', msg: describe(r) };
+  } catch (e) {
+    return classify(e);
+  }
+}
+
+/** Sincroniza con la cuenta y/o con GitHub, según lo que esté conectado. Nunca se queda esperando para siempre. */
 export async function syncNow(): Promise<void> {
   if (!syncConfigured()) return;
   clearTimeout(retryTimer);
@@ -255,38 +337,21 @@ export async function syncNow(): Promise<void> {
   syncing = true;
   flushAll();
   set({ syncStatus: 'syncing', syncMessage: '' });
-  const { sync } = get().settings;
-  const remote = new GitHubRemote(parseRepo(sync.repo), sync.token.trim(), sync.branch.trim());
-  const io: SyncIO = {
-    notes: () => Object.values(get().notes),
-    folders: () => Object.values(get().folders),
-    state: () => syncState,
-    setState: async (s) => { syncState = s; await db.kvSet('sync', s); },
-    apply: async ({ upsert, remove, newFolders, state }) => {
-      const notes = { ...get().notes };
-      const folders = { ...get().folders };
-      for (const f of newFolders) { folders[f.id] = f; await db.put('folders', f); }
-      for (const n of upsert) { notes[n.id] = n; await db.put('notes', n); }
-      for (const id of remove) { delete notes[id]; await db.del('notes', id); }
-      syncState = state;
-      await db.kvSet('sync', state);
-      set({ notes, folders });
-    },
-    imageNames,
-    getImage: getImageBytes,
-    putImage: putImageBytes,
-  };
   try {
-    const r = await runSync(remote, io);
-    const parts = [r.pushed && `${r.pushed} subida(s)`, r.pulled && `${r.pulled} bajada(s)`, r.removed && `${r.removed} borrada(s)`, r.conflicts && `${r.conflicts} conflicto(s)`].filter(Boolean);
-    set({ syncStatus: 'ok', syncAt: syncState.lastAt, syncMessage: parts.length ? parts.join(', ') : 'Todo al día' });
-  } catch (e) {
-    if (e instanceof OfflineError) {
-      // sin señal o muy lenta: no es un error, se vuelve a intentar solo
+    const outcomes: Outcome[] = [];
+    if (cloudOn()) outcomes.push(await syncCloud());
+    if (githubConfigured()) outcomes.push(await syncGithub());
+    const login = outcomes.find((o): o is Extract<Outcome, { kind: 'login' }> => o.kind === 'login');
+    const error = outcomes.find((o): o is Extract<Outcome, { kind: 'error' }> => o.kind === 'error');
+    const offline = outcomes.some((o) => o.kind === 'offline');
+    if (login) set({ syncStatus: 'login', syncMessage: login.msg });
+    else if (error) set({ syncStatus: 'error', syncMessage: error.msg });
+    else if (offline) {
       set({ syncStatus: 'offline', syncMessage: 'Sin conexión: se sincroniza cuando vuelva' });
-      retryTimer = setTimeout(() => void syncNow(), 30_000);
+      retryTimer = setTimeout(() => void syncNow(), 30_000); // sin señal o muy lenta: no es un error, se reintenta solo
     } else {
-      set({ syncStatus: 'error', syncMessage: e instanceof SyncError ? e.message : `Error al sincronizar: ${(e as Error).message}` });
+      const msgs = outcomes.map((o) => (o.kind === 'ok' ? o.msg : '')).filter(Boolean);
+      set({ syncStatus: 'ok', syncAt: Math.max(syncState.lastAt, cloudState.lastAt), syncMessage: msgs.length ? msgs.join(' · ') : 'Todo al día' });
     }
   } finally {
     syncing = false;
@@ -298,7 +363,45 @@ export async function disconnectSync() {
   syncState = { files: {}, lastAt: 0 };
   await db.kvSet('sync', syncState);
   setSettings({ sync: { ...get().settings.sync, token: '', repo: '', branch: '' } });
-  set({ syncStatus: 'off', syncMessage: '', syncAt: 0 });
+  set({ syncStatus: syncConfigured() ? 'idle' : 'off', syncMessage: '', syncAt: cloudState.lastAt });
+}
+
+/* ───────────── Cuenta: entrar y salir ───────────── */
+
+/** Borra de este teléfono todas las notas, carpetas y fotos (para cuando cambia la persona que usa el teléfono). */
+export async function wipeLocalData() {
+  flushAll();
+  for (const k of await db.keys('notes')) await db.del('notes', k);
+  for (const k of await db.keys('folders')) await db.del('folders', k);
+  for (const k of await db.keys('images')) await db.del('images', k);
+  syncState = { files: {}, lastAt: 0 };
+  cloudState = EMPTY_CLOUD;
+  await db.kvSet('sync', syncState);
+  await db.kvSet('cloudsync', cloudState);
+  set({ notes: {}, folders: {}, syncAt: 0 });
+}
+
+/** ¿Este teléfono tiene notas de otra cuenta distinta a la que acaba de entrar? */
+export const hasOtherAccountData = (uid: string) => !!cloudState.uid && cloudState.uid !== uid;
+
+/** Se llama justo después de iniciar sesión: arranca la sincronización (sube lo que había en el teléfono y baja lo de la cuenta). */
+export function afterLogin(_s: Session) {
+  void loadAdminFlag();
+  set({ syncStatus: 'idle', syncMessage: '' });
+  void syncNow();
+}
+
+/** Intenta una última sincronización antes de cerrar sesión. Devuelve true si quedó todo guardado en la cuenta. */
+export async function syncBeforeLogout(): Promise<boolean> {
+  if (!cloudOn() || !navigator.onLine) return !cloudOn();
+  const r = await syncCloud();
+  return r.kind === 'ok';
+}
+
+export async function logout(wipe: boolean) {
+  await signOut();
+  if (wipe) await wipeLocalData();
+  set({ syncStatus: githubConfigured() ? 'idle' : 'off', syncMessage: '' });
 }
 
 /* ───────────── Copia de seguridad ───────────── */

@@ -7,6 +7,9 @@ import { Sidebar } from './components/Sidebar';
 import { NoteCard } from './components/NoteCard';
 import { Editor } from './components/Editor';
 import { Settings } from './components/Settings';
+import { AuthFlow } from './components/AuthFlow';
+import { useAuthUI, wasWelcomed } from './lib/authui';
+import { useAccount } from './lib/account';
 import { ColorPicker, FolderPicker } from './components/Pickers';
 import type { NoteColor } from './lib/types';
 import { Icon } from './components/Icons';
@@ -81,6 +84,8 @@ export default function App() {
         navigate({ view: 'all', note: id });
       }
     });
+    // Primera vez: se ofrece crear una cuenta (o seguir sin cuenta)
+    void initStore().then(() => { if (!wasWelcomed() && !useAccount.getState().session && !new URLSearchParams(location.search).get('text')) useAuthUI.getState().open('welcome'); });
     void checkForUpdate();
     const t = setInterval(() => void checkForUpdate(), 30 * 60_000);
     return () => clearInterval(t);
@@ -228,8 +233,8 @@ export default function App() {
             <IconBtn icon="menu" label="Menú" onClick={() => setDrawer(true)} />
             <div className="grow" />
             {route.view === 'trash' && list.length > 0 && <button className="btn small danger" onClick={() => { if (confirm('¿Vaciar la papelera?')) emptyTrash(); }} type="button">Vaciar</button>}
-            {(sync.status === 'syncing' || sync.status === 'offline' || sync.status === 'error') && (
-              <button className={`sync-chip ${sync.status}`} onClick={() => void syncNow()} aria-label={sync.status === 'syncing' ? 'Sincronizando' : sync.status === 'offline' ? 'Sin conexión: se sincroniza al volver' : 'Error de sincronización: tocá para reintentar'} title={sync.msg} type="button">
+            {(sync.status === 'syncing' || sync.status === 'offline' || sync.status === 'error' || sync.status === 'login') && (
+              <button className={`sync-chip ${sync.status === 'login' ? 'error' : sync.status}`} onClick={() => (sync.status === 'login' ? useAuthUI.getState().open('login') : void syncNow())} aria-label={sync.status === 'syncing' ? 'Sincronizando' : sync.status === 'offline' ? 'Sin conexión: se sincroniza al volver' : 'Error de sincronización: tocá para reintentar'} title={sync.msg} type="button">
                 <Icon name={sync.status === 'offline' ? 'cloudoff' : 'cloud'} size={17} />
               </button>
             )}
@@ -343,6 +348,7 @@ export default function App() {
       )}
       {/* si el id de la nota no existe (enlace viejo) se cierra */}
       {route.note && !notes[route.note] && !leaving && <Closer route={route} />}
+      <AuthFlow />
     </div>
   );
 }

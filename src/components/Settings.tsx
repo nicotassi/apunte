@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { useStore, setSettings, syncNow, disconnectSync, importAll, emptyTrash, syncConfigured } from '../lib/store';
+import { useStore, setSettings, syncNow, disconnectSync, importAll, emptyTrash, githubConfigured } from '../lib/store';
 import { closeOverlay, type Route } from '../lib/router';
 import { exportBackup, readImportFile } from '../lib/io';
 import { exportPdf } from '../lib/pdf';
 import { parseRepo } from '../lib/sync';
 import { ago } from '../lib/util';
 import { Icon } from './Icons';
+import { AccountSettings } from './AccountSettings';
 import { IconBtn, Segmented } from './ui';
 import { BODY_FONTS, TITLE_FONTS } from '../lib/fonts';
 
@@ -17,7 +18,7 @@ export function Settings({ route }: { route: Route }) {
   const [token, setToken] = useState(settings.sync.token);
   const [msg, setMsg] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
-  const connected = syncConfigured(settings);
+  const connected = githubConfigured(settings);
   const trashCount = Object.values(notes).filter((n) => n.trashed).length;
 
   const connect = async () => {
@@ -61,6 +62,8 @@ export function Settings({ route }: { route: Route }) {
           <div className="ed-head-title serif">Ajustes</div>
         </header>
         <div className="ed-scroll">
+          <AccountSettings />
+
           <section className="set-sec">
             <h3 className="h3">Apariencia</h3>
             <div className="set-row">
@@ -108,8 +111,8 @@ export function Settings({ route }: { route: Route }) {
           </section>
 
           <section className="set-sec">
-            <h3 className="h3">Sincronizar con GitHub</h3>
-            <p className="muted small">Tus notas se guardan siempre en este dispositivo. Si conectás un repo, además se copian ahí como archivos .md (con historial) y se sincronizan entre tus dispositivos.</p>
+            <h3 className="h3">Copia en GitHub <span className="muted small">· opcional</span></h3>
+            <p className="muted small">Además (o en vez) de la cuenta, podés copiar tus notas a un repo tuyo de GitHub como archivos .md, con historial. Es para quien quiera tener sus notas en su propio repositorio.</p>
             {!connected ? (
               <>
                 <ol className="steps small">

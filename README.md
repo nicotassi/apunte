@@ -3,6 +3,7 @@
 Notas simples, rápidas y sin fricción. Pensada para el celular (PWA instalable y offline), con la calma de Google Keep y algunas cosas más:
 
 - **Carpetas** (que se pueden anidar: subcarpetas, mover, renombrar) y **tags**.
+- **Cuentas con almacenamiento en la nube**: cada persona crea su cuenta (con un código de invitación) y sus notas quedan guardadas en la nube, privadas y separadas de las de los demás. Ver `supabase/README.md`.
 - **Barra de herramientas a tu gusto**: mantené apretado un botón y arrastralo para cambiarlo de lugar (se guarda; en Ajustes se puede volver al orden de fábrica).
 - **Enlaces entre notas** con `[[`: elegís la nota de una lista, se tocan para abrirlas, avisa en qué otras notas está mencionada, y si renombrás una nota los enlaces se actualizan solos.
 - **Seleccionar varias notas** (mantené apretada una, o el botón de arriba) para mover, duplicar, cambiar color o eliminar, con aviso para deshacer.
