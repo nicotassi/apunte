@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { EditorState, Prec, Transaction } from '@codemirror/state';
+import { Compartment, EditorState, Prec, Transaction } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
@@ -19,6 +19,8 @@ interface Props {
   noteId: string; // para no sugerir la misma nota
   onOpenLink: (target: string) => void;
 }
+
+const lockExt = (locked: boolean) => [EditorState.readOnly.of(locked), EditorView.editable.of(!locked)];
 
 /** Sugerencias de notas al escribir [[ */
 function wikiSource(getNoteId: () => string) {
@@ -42,6 +44,7 @@ function wikiSource(getNoteId: () => string) {
 export function LiveEditor({ value, onChange, readOnly, autoFocus, onPasteImages, onReady, noteId, onOpenLink }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const lock = useRef(new Compartment()); // permite pasar de editar a solo lectura sin recargar el editor (no se pierde el lugar donde se estaba)
   const cb = useRef({ onChange, onPasteImages, onOpenLink, noteId });
   cb.current = { onChange, onPasteImages, onOpenLink, noteId };
 
@@ -52,13 +55,14 @@ export function LiveEditor({ value, onChange, readOnly, autoFocus, onPasteImages
         doc: value,
         extensions: [
           history(),
-          // Enter sobre una cita vacía ("> ") la termina, como en Obsidian.
+          // Enter sobre una cita o una casilla vacía la termina, como en Obsidian.
           Prec.high(keymap.of([{
             key: 'Enter',
             run: (v) => {
               const { from, empty } = v.state.selection.main;
               const l = v.state.doc.lineAt(from);
-              if (!empty || from !== l.to || !/^\s*(>\s*)+$/.test(l.text)) return false;
+              // una casilla vacía ("- [ ] ") o una cita vacía ("> ") se cierran con Enter, igual que una viñeta vacía
+              if (!empty || from !== l.to || !/^\s*((>\s*)+|([-*+]|\d+[.)])\s+\[[ xX]\]\s*)$/.test(l.text)) return false;
               v.dispatch({ changes: { from: l.from, to: l.to }, selection: { anchor: l.from } });
               return true;
             },
@@ -71,8 +75,7 @@ export function LiveEditor({ value, onChange, readOnly, autoFocus, onPasteImages
           tablePreview,
           // Al escribir [[ aparecen las notas para enlazar
           autocompletion({ override: [wikiSource(() => cb.current.noteId)], icons: false, maxRenderedOptions: 8 }),
-          EditorState.readOnly.of(!!readOnly),
-          EditorView.editable.of(!readOnly),
+          lock.current.of(lockExt(!!readOnly)),
           EditorView.contentAttributes.of({ spellcheck: 'true', autocapitalize: 'sentences', autocorrect: 'on' }),
           EditorView.updateListener.of((u) => { if (u.docChanged) cb.current.onChange(u.state.doc.toString()); }),
           EditorView.domEventHandlers({
@@ -103,6 +106,14 @@ export function LiveEditor({ value, onChange, readOnly, autoFocus, onPasteImages
     return () => view.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Modo lectura: no se puede escribir, no aparece el cursor ni el teclado (las casillas y los enlaces siguen funcionando)
+  useEffect(() => {
+    const v = viewRef.current;
+    if (!v) return;
+    v.dispatch({ effects: lock.current.reconfigure(lockExt(!!readOnly)) });
+    if (readOnly) v.contentDOM.blur();
+  }, [readOnly]);
 
   // Cambios que llegan de afuera (por ejemplo, de la sincronización) mientras la nota está abierta.
   useEffect(() => {

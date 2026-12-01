@@ -30,6 +30,7 @@ const P: Record<string, ReactNode> = {
   restore: <path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4" />,
   copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>,
   table: <><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M3 10h18M3 14.5h18M9.5 5v14M15 5v14" /></>,
+  book: <path d="M12 6.7C10.4 5.4 8.2 4.8 4.8 4.8v13.4c3.4 0 5.6.6 7.2 1.9 1.6-1.3 3.8-1.9 7.2-1.9V4.8c-3.4 0-5.6.6-7.2 1.9ZM12 6.7v13.4" />,
   tick: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   notelink: <path d="M10 4H7v16h3M14 4h3v16h-3M12 9v6" />,
   cloudoff: <><path d="M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 4-3.9M17.1 11.2A3.4 3.4 0 0 1 17 18H9" /><path d="m4 4 16 16" /></>,

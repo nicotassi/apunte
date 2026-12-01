@@ -28,6 +28,7 @@ export function Editor({ id, route }: { id: string; route: Route }) {
   const [tagText, setTagText] = useState('');
   const [toast, setToast] = useState('');
   const [listening, setListening] = useState(false);
+  const [reading, setReading] = useState(false); // modo lectura: se ve la nota formateada y no se puede escribir
   const [interim, setInterim] = useState('');
   const stopDictation = useRef<(() => void) | null>(null);
 
@@ -39,6 +40,7 @@ export function Editor({ id, route }: { id: string; route: Route }) {
   latest.current = { title, body };
 
   const readOnly = !!note?.trashed;
+  const locked = readOnly || reading; // sin cursor, sin teclado y sin herramientas de edición
 
   const flush = useCallback(() => {
     if (!dirty.current) return;
@@ -82,6 +84,17 @@ export function Editor({ id, route }: { id: string; route: Route }) {
     void document.fonts?.ready.then(fitTitle);
     return () => window.removeEventListener('resize', fitTitle);
   }, [fitTitle]);
+
+  const toggleReading = () => {
+    if (!reading) {
+      stopDictation.current?.();
+      flush();
+      setSheet(null);
+      (document.activeElement as HTMLElement | null)?.blur(); // baja el teclado
+      window.getSelection()?.removeAllRanges();
+    }
+    setReading(!reading);
+  };
 
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(''), 2200); };
   const close = () => { flush(); closeOverlay(route); };
@@ -251,10 +264,11 @@ export function Editor({ id, route }: { id: string; route: Route }) {
 
   return (
     <div className={`editor-wrap${note.color ? ` c-${note.color}` : ''}`}>
-      <div className="editor">
+      <div className={`editor${reading ? ' reading' : ''}`}>
         <header className="ed-head">
           <IconBtn icon="back" label="Volver" onClick={close} />
           <div className="grow" />
+          {!readOnly && <IconBtn icon={reading ? 'edit' : 'book'} label={reading ? 'Volver a editar' : 'Modo lectura'} active={reading} onClick={toggleReading} />}
           {!readOnly && <IconBtn icon="palette" label="Color de la nota" active={!!note.color} onClick={() => setSheet('color')} />}
           {!readOnly && <IconBtn icon="pin" label={note.pinned ? 'Desfijar' : 'Fijar'} active={note.pinned} onClick={() => updateNote(id, { pinned: !note.pinned })} />}
           <IconBtn icon="more" label="Más opciones" onClick={() => setSheet('more')} />
@@ -275,22 +289,22 @@ export function Editor({ id, route }: { id: string; route: Route }) {
             rows={1}
             placeholder="Título"
             value={title}
-            readOnly={readOnly}
+            readOnly={locked}
             onChange={(e) => { dirty.current = true; setTitle(e.target.value.replace(/\n/g, ' ')); }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); viewRef.current?.focus(); } }}
           />
 
           <div className="ed-meta">
-            <button className="chip btn folder" onClick={() => !readOnly && setSheet('folder')} type="button">
+            <button className="chip btn folder" onClick={() => !locked && setSheet('folder')} type="button">
               <Icon name="folder" size={12} />{folder ? folder.name : 'Sin carpeta'}
             </button>
             {note.tags.map((t) => (
               <span className="chip" key={t}>
                 #{t}
-                {!readOnly && <button className="chip-x" onClick={() => updateNote(id, { tags: note.tags.filter((x) => x !== t) })} aria-label={`Quitar ${t}`} type="button">×</button>}
+                {!locked && <button className="chip-x" onClick={() => updateNote(id, { tags: note.tags.filter((x) => x !== t) })} aria-label={`Quitar ${t}`} type="button">×</button>}
               </span>
             ))}
-            {!readOnly && (
+            {!locked && (
               <input
                 className="tag-input"
                 placeholder="+ tag"
@@ -305,9 +319,8 @@ export function Editor({ id, route }: { id: string; route: Route }) {
           </div>
 
           <LiveEditor
-            key={String(readOnly)}
             value={body}
-            readOnly={readOnly}
+            readOnly={locked}
             autoFocus={!note.body && !note.title}
             onChange={edit}
             onPasteImages={(f) => void addImages(f)}
@@ -330,7 +343,7 @@ export function Editor({ id, route }: { id: string; route: Route }) {
           </div>
         </div>
 
-        {!readOnly && (
+        {!locked && (
           <Toolbar items={toolItems} order={toolbarOrder} onReorder={(ids) => setSettings({ toolbar: ids })} />
         )}
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void addImages(f); }} />

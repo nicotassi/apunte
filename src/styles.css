@@ -477,3 +477,9 @@ code { background: var(--bg-2); padding: 0.05rem 0.35rem; border-radius: 0.35rem
 .recovery-code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 1.35rem; font-weight: 600; letter-spacing: 0.06em; text-align: center; background: var(--surface); border: 1px dashed var(--line-2); border-radius: var(--radius); padding: 1.2rem 0.6rem; margin-bottom: 0.9rem; user-select: all; word-break: break-all; }
 .invite-row { display: flex; align-items: center; gap: 0.3rem; padding: 0.55rem 0; border-top: 1px solid var(--line); }
 .invite-code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-weight: 600; letter-spacing: 0.04em; }
+
+/* ---------- Modo lectura ---------- */
+.editor.reading .ed-title, .editor.reading .cm-content { caret-color: transparent; }
+.editor.reading .cm-content { cursor: default; }
+.editor.reading .ed-title { cursor: default; }
+.editor.reading .tag-input { display: none; }
