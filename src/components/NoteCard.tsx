@@ -50,7 +50,12 @@ export function NoteCard({ note, folder, route, selecting, selected, onToggle, o
     >
       {selecting && <span className={`card-check${selected ? ' on' : ''}`}>{selected && <Icon name="tick" size={14} />}</span>}
       {img && <AssetImg name={img} className="card-img" />}
-      {note.pinned && <span className="card-pin"><Icon name="pin" size={14} fill /></span>}
+      {(note.pinned || note.favorite) && (
+        <span className="card-flags">
+          {note.favorite && <span className="card-star" title="Favorita"><Icon name="star" size={14} fill /></span>}
+          {note.pinned && <span className="card-pin" title="Fijada"><Icon name="pin" size={14} fill /></span>}
+        </span>
+      )}
       <div className="card-main">
         {note.title && <div className="card-title">{note.title}</div>}
         {preview && <div className="card-text">{preview}</div>}

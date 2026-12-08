@@ -16,6 +16,7 @@ import { Icon } from './components/Icons';
 import { IconBtn, Sheet, SheetItem } from './components/ui';
 import { BODY_FONTS, TITLE_FONTS } from './lib/fonts';
 import { isBlank } from './lib/util';
+import { dirLabels, naturalDir, sortNotes, SORT_OPTIONS } from './lib/sort';
 import type { Route } from './lib/router';
 
 const UI_SCALE = [0.9, 1, 1.12, 1.26];
@@ -33,6 +34,7 @@ export default function App() {
   const [q, setQ] = useState('');
   const [searching, setSearching] = useState(false);
   const [viewSheet, setViewSheet] = useState(false);
+  const [sortSheet, setSortSheet] = useState(false);
 
   // ---- pantalla que se desliza encima (nota o ajustes): se mantiene montada mientras se anima la salida
   const overlayKey = route.note ? `n:${route.note}` : route.settings ? 's' : null;
@@ -131,38 +133,39 @@ export default function App() {
     const needle = q.trim().toLowerCase();
     // una carpeta muestra también lo que tienen sus subcarpetas
     const inFolder = route.view === 'folder' && route.arg ? withDescendants(route.arg, folders) : null;
-    return Object.values(notes)
+    const found = Object.values(notes)
       .filter((n) => {
         if (route.view === 'trash') return n.trashed;
         if (n.trashed || isBlank(n)) return false;
+        if (route.view === 'fav' && !n.favorite) return false;
         if (inFolder && (!n.folderId || !inFolder.has(n.folderId))) return false;
         if (route.view === 'tag' && !n.tags.includes(route.arg ?? '')) return false;
         if (!needle) return true;
         const fname = n.folderId ? folders[n.folderId]?.name ?? '' : '';
         return `${n.title}\n${n.body}\n${n.tags.join(' ')}\n${fname}`.toLowerCase().includes(needle);
-      })
-      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
-  }, [notes, folders, route.view, route.arg, q]);
+      });
+    return sortNotes(found, settings.sort); // las fijadas se separan arriba más abajo y conservan este orden
+  }, [notes, folders, route.view, route.arg, q, settings.sort]);
 
   if (!ready) return <div className="boot serif">Apunte</div>;
 
   const pinned = list.filter((n) => n.pinned);
   const others = list.filter((n) => !n.pinned);
   const folder = route.view === 'folder' && route.arg ? folders[route.arg] : undefined;
-  const title = route.view === 'folder' ? folder?.name ?? 'Carpeta' : route.view === 'tag' ? `#${route.arg}` : route.view === 'trash' ? 'Papelera' : 'Notas';
+  const title = route.view === 'folder' ? folder?.name ?? 'Carpeta' : route.view === 'tag' ? `#${route.arg}` : route.view === 'trash' ? 'Papelera' : route.view === 'fav' ? 'Favoritas' : 'Notas';
   const parents = route.view === 'folder' ? folderChain(route.arg, folders).slice(0, -1).map((f) => f.name).join(' / ') : '';
   const subfolders = route.view === 'folder' ? Object.values(folders).filter((f) => f.parentId === route.arg).sort((a, b) => a.name.localeCompare(b.name, 'es')) : [];
-  const eyebrow = route.view === 'folder' ? (parents || 'Carpeta') : route.view === 'tag' ? 'Tag' : route.view === 'trash' ? 'Se borran solo si las eliminás' : `${list.length} ${list.length === 1 ? 'nota' : 'notas'}`;
+  const eyebrow = route.view === 'folder' ? (parents || 'Carpeta') : route.view === 'tag' ? 'Tag' : route.view === 'trash' ? 'Se borran solo si las eliminás' : route.view === 'fav' ? `${list.length} ${list.length === 1 ? 'nota' : 'notas'} · de todas tus carpetas` : `${list.length} ${list.length === 1 ? 'nota' : 'notas'}`;
 
   const create = () => {
-    const id = newNote({ folderId: route.view === 'folder' ? route.arg ?? null : null, tags: route.view === 'tag' && route.arg ? [route.arg] : [] });
+    const id = newNote({ folderId: route.view === 'folder' ? route.arg ?? null : null, tags: route.view === 'tag' && route.arg ? [route.arg] : [], favorite: route.view === 'fav' });
     navigate({ view: route.view, arg: route.arg, note: id });
   };
 
   const ids = [...selected];
   const word = (n: number) => `${n} ${n === 1 ? 'nota' : 'notas'}`;
-  const snapshot = (list: string[]) => list.map((id) => ({ id, folderId: notes[id]?.folderId ?? null, color: notes[id]?.color ?? null, trashed: !!notes[id]?.trashed }));
-  const restore = (snap: ReturnType<typeof snapshot>) => () => snap.forEach((x) => updateNote(x.id, { folderId: x.folderId, color: x.color, trashed: x.trashed }));
+  const snapshot = (list: string[]) => list.map((id) => ({ id, folderId: notes[id]?.folderId ?? null, color: notes[id]?.color ?? null, favorite: !!notes[id]?.favorite, trashed: !!notes[id]?.trashed }));
+  const restore = (snap: ReturnType<typeof snapshot>) => () => snap.forEach((x) => updateNote(x.id, { folderId: x.folderId, color: x.color, favorite: x.favorite, trashed: x.trashed }));
 
   const doMove = (folderId: string | null) => {
     const snap = snapshot(ids);
@@ -179,6 +182,13 @@ export default function App() {
   const doDuplicate = () => {
     const copies = duplicateNotes(ids);
     say(`${word(copies.length)} duplicada${copies.length === 1 ? '' : 's'}`, () => copies.forEach(deleteForever));
+    stopSelecting();
+  };
+  const doFavorite = () => {
+    const snap = snapshot(ids);
+    const make = !ids.every((id) => notes[id]?.favorite); // si todas ya eran favoritas, se quitan; si no, se marcan todas
+    ids.forEach((id) => updateNote(id, { favorite: make }));
+    say(make ? `${word(ids.length)} en favoritas` : `${word(ids.length)} fuera de favoritas`, restore(snap));
     stopSelecting();
   };
   const doTrash = () => {
@@ -239,6 +249,7 @@ export default function App() {
               </button>
             )}
             {list.length > 0 && <IconBtn icon="select" label="Seleccionar notas" onClick={() => startSelecting()} />}
+            <IconBtn icon="sort" label="Ordenar las notas" active={settings.sort.by !== 'modified' || settings.sort.dir !== 'desc'} onClick={() => setSortSheet(true)} />
             <IconBtn icon={settings.view === 'list' ? 'rows' : settings.view === 'large' ? 'large' : 'grid'} label="Cómo ver las notas" onClick={() => setViewSheet(true)} />
             <IconBtn icon={searching ? 'close' : 'search'} label="Buscar" onClick={() => { setSearching(!searching); if (searching) setQ(''); }} />
           </div>
@@ -266,9 +277,9 @@ export default function App() {
 
         {list.length === 0 ? (
           <div className="empty">
-            <div className="empty-mark"><Icon name={route.view === 'trash' ? 'trash' : 'notes'} size={30} /></div>
-            <div className="serif empty-title">{q ? 'Sin resultados' : route.view === 'trash' ? 'La papelera está vacía' : 'Todavía no hay notas'}</div>
-            <p className="muted small">{q ? 'Probá con otra palabra.' : route.view === 'trash' ? 'Lo que borres aparece acá.' : 'Tocá + para escribir la primera.'}</p>
+            <div className="empty-mark"><Icon name={route.view === 'trash' ? 'trash' : route.view === 'fav' ? 'star' : 'notes'} size={30} /></div>
+            <div className="serif empty-title">{q ? 'Sin resultados' : route.view === 'trash' ? 'La papelera está vacía' : route.view === 'fav' ? 'Todavía no hay favoritas' : 'Todavía no hay notas'}</div>
+            <p className="muted small">{q ? 'Probá con otra palabra.' : route.view === 'trash' ? 'Lo que borres aparece acá.' : route.view === 'fav' ? 'Abrí una nota y tocá la estrella de arriba para marcarla. Sigue estando en su carpeta.' : 'Tocá + para escribir la primera.'}</p>
           </div>
         ) : pinned.length > 0 && route.view !== 'trash' ? (
           <>
@@ -294,6 +305,7 @@ export default function App() {
           ) : (
             <>
               <button onClick={() => setPick('folder')} disabled={!ids.length} type="button"><Icon name="folder" /><span>Mover</span></button>
+              <button onClick={doFavorite} disabled={!ids.length} type="button"><Icon name="star" /><span>Favorita</span></button>
               <button onClick={doDuplicate} disabled={!ids.length} type="button"><Icon name="duplicate" /><span>Duplicar</span></button>
               <button onClick={() => setPick('color')} disabled={!ids.length} type="button"><Icon name="palette" /><span>Color</span></button>
               <button className="danger" onClick={doTrash} disabled={!ids.length} type="button"><Icon name="trash" /><span>Eliminar</span></button>
@@ -308,6 +320,19 @@ export default function App() {
           <span>{toast.msg}</span>
           {toast.undo && <button onClick={() => { toast.undo?.(); setToast(null); }} type="button">Deshacer</button>}
         </div>
+      )}
+
+      {sortSheet && (
+        <Sheet title="Ordenar las notas" onClose={() => setSortSheet(false)}>
+          {SORT_OPTIONS.map((o) => (
+            <SheetItem key={o.by} icon="sort" label={o.label} sub={settings.sort.by === o.by ? '✓' : o.hint} onClick={() => { if (settings.sort.by !== o.by) setSettings({ sort: { by: o.by, dir: naturalDir(o.by) } }); }} />
+          ))}
+          <div className="sheet-sep">Dirección</div>
+          {(['desc', 'asc'] as const).map((d) => (
+            <SheetItem key={d} icon={d === 'asc' ? 'rows' : 'rows'} label={dirLabels(settings.sort.by)[d]} sub={settings.sort.dir === d ? '✓' : undefined} onClick={() => { setSettings({ sort: { ...settings.sort, dir: d } }); setSortSheet(false); }} />
+          ))}
+          <p className="muted tiny" style={{ padding: '0.4rem 0.8rem 0' }}>Las notas fijadas siempre quedan arriba.</p>
+        </Sheet>
       )}
 
       {viewSheet && (

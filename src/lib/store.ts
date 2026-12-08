@@ -107,16 +107,20 @@ export function setSettings(patch: Partial<Settings>) {
 
 export function newNote(init: Partial<Note> = {}): string {
   const now = Date.now();
-  const n: Note = { id: nid(), title: '', body: '', folderId: null, tags: [], pinned: false, trashed: false, createdAt: now, updatedAt: now, ...init };
+  const n: Note = { id: nid(), title: '', body: '', folderId: null, tags: [], pinned: false, trashed: false, createdAt: now, updatedAt: now, editedAt: now, ...init };
   set({ notes: { ...get().notes, [n.id]: n } });
   persistNote(n.id);
   return n.id;
 }
 
-export function updateNote(id: string, patch: Partial<Pick<Note, 'title' | 'body' | 'folderId' | 'tags' | 'pinned' | 'trashed' | 'color'>>) {
+export function updateNote(id: string, patch: Partial<Pick<Note, 'title' | 'body' | 'folderId' | 'tags' | 'pinned' | 'favorite' | 'trashed' | 'color'>>) {
   const cur = get().notes[id];
   if (!cur) return;
-  const next: Note = { ...cur, ...patch, updatedAt: Date.now() };
+  const now = Date.now();
+  const next: Note = { ...cur, ...patch, updatedAt: now };
+  // La "fecha de modificación" solo avanza si cambió el título o el texto; el resto (favorita, fijar, color, carpeta…) la deja como estaba.
+  const content = (patch.title !== undefined && patch.title !== cur.title) || (patch.body !== undefined && patch.body !== cur.body);
+  next.editedAt = content ? now : cur.editedAt ?? cur.updatedAt;
   if (patch.tags) next.tags = [...new Set(patch.tags.map(normTag).filter(Boolean))];
   set({ notes: { ...get().notes, [id]: next } });
   persistNote(id);
@@ -129,7 +133,7 @@ export function duplicateNotes(ids: string[]): string[] {
   for (const id of ids) {
     const n = get().notes[id];
     if (!n) continue;
-    out.push(newNote({ title: n.title ? `${n.title} (copia)` : '', body: n.body, folderId: n.folderId, tags: [...n.tags], color: n.color ?? null }));
+    out.push(newNote({ title: n.title ? `${n.title} (copia)` : '', body: n.body, folderId: n.folderId, tags: [...n.tags], color: n.color ?? null, favorite: !!n.favorite }));
   }
   scheduleSync();
   return out;

@@ -483,3 +483,12 @@ code { background: var(--bg-2); padding: 0.05rem 0.35rem; border-radius: 0.35rem
 .editor.reading .cm-content { cursor: default; }
 .editor.reading .ed-title { cursor: default; }
 .editor.reading .tag-input { display: none; }
+
+/* ---------- Favoritas y orden ---------- */
+.card-flags { position: absolute; top: 0.6rem; right: 0.65rem; display: flex; gap: 0.25rem; }
+.card-flags .card-pin, .card-flags .card-star { position: static; background: color-mix(in srgb, var(--surface) 80%, transparent); border-radius: 999px; padding: 0.15rem; display: grid; color: var(--accent); }
+.card-flags .card-star { color: #d9a300; }
+.v-list .card-flags { top: 0.5rem; right: 0.6rem; }
+.sheet-sep { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-3); font-weight: 600; padding: 0.7rem 0.8rem 0.2rem; }
+.card:has(.card-pin) .card-title, .card:has(.card-star) .card-title { padding-right: 1.5rem; }
+.card:has(.card-pin):has(.card-star) .card-title { padding-right: 3.1rem; }

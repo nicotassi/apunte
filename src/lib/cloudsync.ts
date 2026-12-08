@@ -10,7 +10,7 @@ import { OfflineError, SyncError } from './sync';
 /** Una nota tal como se guarda en el servidor. */
 export interface CloudRow {
   id: string; title: string; body: string; folder: string | null; tags: string[]; color: string | null;
-  pinned: boolean; trashed: boolean; deleted: boolean; created_at: number; updated_at: number; rev: number;
+  pinned: boolean; favorite?: boolean; trashed: boolean; deleted: boolean; created_at: number; updated_at: number; edited_at?: number | null; rev: number;
 }
 export type PushRow = Omit<CloudRow, 'rev'> & { base_rev: number | null };
 
@@ -43,12 +43,12 @@ export interface CloudIO {
 export interface CloudResult { pulled: number; pushed: number; removed: number; conflicts: number }
 
 const toNote = (r: CloudRow, folderId: string | null): Note => ({
-  id: r.id, title: r.title, body: r.body, folderId, tags: r.tags ?? [], pinned: r.pinned, trashed: r.trashed,
-  color: NOTE_COLORS.includes(r.color as NoteColor) ? (r.color as NoteColor) : null, createdAt: r.created_at, updatedAt: r.updated_at,
+  id: r.id, title: r.title, body: r.body, folderId, tags: r.tags ?? [], pinned: r.pinned, favorite: !!r.favorite, trashed: r.trashed,
+  color: NOTE_COLORS.includes(r.color as NoteColor) ? (r.color as NoteColor) : null, createdAt: r.created_at, updatedAt: r.updated_at, editedAt: r.edited_at ?? r.updated_at,
 });
 
 const sameContent = (a: Note, b: Note) =>
-  a.title === b.title && a.body === b.body && a.pinned === b.pinned && a.trashed === b.trashed &&
+  a.title === b.title && a.body === b.body && a.pinned === b.pinned && !!a.favorite === !!b.favorite && a.trashed === b.trashed &&
   a.folderId === b.folderId && a.tags.join(',') === b.tags.join(',') && (a.color ?? null) === (b.color ?? null);
 
 export async function runCloudSync(remote: CloudRemote, io: CloudIO, uid: string, attempt = 0): Promise<CloudResult> {
@@ -152,8 +152,8 @@ export async function runCloudSync(remote: CloudRemote, io: CloudIO, uid: string
   const items = [...pushes.entries()].map(([id, p]) => {
     const note = p.note ? fresh.get(id) ?? p.note : null; // la versión más reciente (puede haberse editado durante la sincronización)
     const row: PushRow = note
-      ? { id, title: note.title, body: note.body, folder: folderPath(note.folderId, finalFolders) || null, tags: note.tags, color: note.color ?? null, pinned: note.pinned, trashed: note.trashed, deleted: false, created_at: note.createdAt, updated_at: note.updatedAt, base_rev: p.base }
-      : { id, title: '', body: '', folder: null, tags: [], color: null, pinned: false, trashed: false, deleted: true, created_at: 0, updated_at: Date.now(), base_rev: p.base };
+      ? { id, title: note.title, body: note.body, folder: folderPath(note.folderId, finalFolders) || null, tags: note.tags, color: note.color ?? null, pinned: note.pinned, favorite: !!note.favorite, trashed: note.trashed, deleted: false, created_at: note.createdAt, updated_at: note.updatedAt, edited_at: note.editedAt ?? note.updatedAt, base_rev: p.base }
+      : { id, title: '', body: '', folder: null, tags: [], color: null, pinned: false, favorite: false, trashed: false, deleted: true, created_at: 0, updated_at: Date.now(), edited_at: 0, base_rev: p.base };
     return { row, note };
   });
   let pushed = 0;
@@ -207,7 +207,7 @@ export class SupabaseRemote implements CloudRemote {
     const out: CloudRow[] = [];
     let cursor = since;
     for (let guard = 0; guard < 400; guard++) {
-      const r = await this.req(`/rest/v1/apunte_notes?select=id,title,body,folder,tags,color,pinned,trashed,deleted,created_at,updated_at,rev&rev=gt.${cursor}&order=rev.asc&limit=500`);
+      const r = await this.req(`/rest/v1/apunte_notes?select=id,title,body,folder,tags,color,pinned,favorite,trashed,deleted,created_at,updated_at,edited_at,rev&rev=gt.${cursor}&order=rev.asc&limit=500`);
       const page = await this.ok<CloudRow[]>(r, 'No se pudieron bajar las notas');
       out.push(...page);
       if (page.length < 500) break;

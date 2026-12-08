@@ -34,7 +34,7 @@ export async function readImportFile(file: File): Promise<{ notes?: Note[]; fold
   const now = Date.now();
   const p = parseNote(text);
   if (p) {
-    return { notes: [{ id: p.id, title: p.title, body: p.body, folderId: null, tags: p.tags, pinned: p.pinned, trashed: p.trashed, color: p.color, createdAt: p.createdAt, updatedAt: p.updatedAt }] };
+    return { notes: [{ id: p.id, title: p.title, body: p.body, folderId: null, tags: p.tags, pinned: p.pinned, favorite: p.favorite, trashed: p.trashed, color: p.color, createdAt: p.createdAt, updatedAt: p.updatedAt, editedAt: p.editedAt }] };
   }
   const title = file.name.replace(/\.(md|markdown|txt)$/i, '');
   const id = nid();

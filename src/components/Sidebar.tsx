@@ -31,11 +31,12 @@ export function Sidebar({ route, open, onClose }: { route: Route; open: boolean;
   const counts = useMemo(() => {
     const direct: Record<string, number> = {};
     const tags: Record<string, number> = {};
-    let all = 0, trash = 0;
+    let all = 0, trash = 0, fav = 0;
     for (const n of Object.values(notes)) {
       if (n.trashed) { trash++; continue; }
       if (isBlank(n)) continue;
       all++;
+      if (n.favorite) fav++;
       if (n.folderId) direct[n.folderId] = (direct[n.folderId] ?? 0) + 1;
       for (const t of n.tags) tags[t] = (tags[t] ?? 0) + 1;
     }
@@ -46,7 +47,7 @@ export function Sidebar({ route, open, onClose }: { route: Route; open: boolean;
       for (const id of withDescendants(f.id, folders)) c += direct[id] ?? 0;
       total[f.id] = c;
     }
-    return { total, tags: Object.entries(tags).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), all, trash };
+    return { fav, total, tags: Object.entries(tags).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), all, trash };
   }, [notes, folders]);
 
   const go = (r: Route) => { navigate(r); onClose(); };
@@ -100,6 +101,7 @@ export function Sidebar({ route, open, onClose }: { route: Route; open: boolean;
 
         <div className="side-scroll">
           {item(route.view === 'all', 'notes', 'Todas las notas', counts.all, () => go({ view: 'all' }))}
+          {item(route.view === 'fav', 'star', 'Favoritas', counts.fav, () => go({ view: 'fav' }))}
 
           <div className="nav-section">
             <span>Carpetas</span>

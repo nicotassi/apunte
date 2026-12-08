@@ -270,6 +270,7 @@ export function Editor({ id, route }: { id: string; route: Route }) {
           <div className="grow" />
           {!readOnly && <IconBtn icon={reading ? 'edit' : 'book'} label={reading ? 'Volver a editar' : 'Modo lectura'} active={reading} onClick={toggleReading} />}
           {!readOnly && <IconBtn icon="palette" label="Color de la nota" active={!!note.color} onClick={() => setSheet('color')} />}
+          {!readOnly && <IconBtn icon="star" label={note.favorite ? 'Quitar de favoritas' : 'Agregar a favoritas'} active={!!note.favorite} onClick={() => updateNote(id, { favorite: !note.favorite })} />}
           {!readOnly && <IconBtn icon="pin" label={note.pinned ? 'Desfijar' : 'Fijar'} active={note.pinned} onClick={() => updateNote(id, { pinned: !note.pinned })} />}
           <IconBtn icon="more" label="Más opciones" onClick={() => setSheet('more')} />
         </header>

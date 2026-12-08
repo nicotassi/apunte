@@ -9,6 +9,7 @@ import { NOTE_COLORS, type Note, type NoteColor } from './types';
  *   folder: "Trabajo/Proyectos"   (carpetas anidadas separadas con /)
  *   tags: ["ideas","urgente"]
  *   pinned: true
+ *   favorite: true
  *   color: "azul"
  *   created: "2026-01-01T10:00:00.000Z"
  *   updated: "2026-01-02T10:00:00.000Z"
@@ -20,10 +21,12 @@ export function serializeNote(n: Note, folderName: string | null): string {
   if (folderName) lines.push(`folder: ${JSON.stringify(folderName)}`);
   if (n.tags.length) lines.push(`tags: ${JSON.stringify(n.tags)}`);
   if (n.pinned) lines.push('pinned: true');
+  if (n.favorite) lines.push('favorite: true');
   if (n.trashed) lines.push('trashed: true');
   if (n.color) lines.push(`color: ${JSON.stringify(n.color)}`);
   lines.push(`created: ${JSON.stringify(new Date(n.createdAt).toISOString())}`);
   lines.push(`updated: ${JSON.stringify(new Date(n.updatedAt).toISOString())}`);
+  if (n.editedAt && n.editedAt !== n.updatedAt) lines.push(`edited: ${JSON.stringify(new Date(n.editedAt).toISOString())}`);
   lines.push('---', '');
   return lines.join('\n') + n.body + (n.body.endsWith('\n') ? '' : '\n');
 }
@@ -34,10 +37,12 @@ export interface ParsedNote {
   folder: string | null;
   tags: string[];
   pinned: boolean;
+  favorite: boolean;
   trashed: boolean;
   color: NoteColor | null;
   createdAt: number;
   updatedAt: number;
+  editedAt: number;
   body: string;
 }
 
@@ -69,10 +74,12 @@ export function parseNote(text: string): ParsedNote | null {
     folder: typeof meta.folder === 'string' && meta.folder ? meta.folder : null,
     tags: Array.isArray(meta.tags) ? meta.tags.filter((t): t is string => typeof t === 'string') : [],
     pinned: meta.pinned === true,
+    favorite: meta.favorite === true,
     trashed: meta.trashed === true,
     color: NOTE_COLORS.includes(meta.color as NoteColor) ? (meta.color as NoteColor) : null,
     createdAt: time(meta.created),
     updatedAt: time(meta.updated),
+    editedAt: meta.edited ? time(meta.edited) : time(meta.updated),
     body,
   };
 }

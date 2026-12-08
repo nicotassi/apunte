@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 export interface Route {
-  view: 'all' | 'folder' | 'tag' | 'trash';
+  view: 'all' | 'fav' | 'folder' | 'tag' | 'trash';
   arg?: string; // id de carpeta o tag
   note?: string; // id de la nota abierta
   settings?: boolean;
@@ -15,6 +15,7 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'f' && parts[1]) { r.view = 'folder'; r.arg = decodeURIComponent(parts[1]); }
   else if (parts[0] === 't' && parts[1]) { r.view = 'tag'; r.arg = decodeURIComponent(parts[1]); }
   else if (parts[0] === 'trash') r.view = 'trash';
+  else if (parts[0] === 'fav') r.view = 'fav';
   if (q.get('n')) r.note = q.get('n')!;
   if (q.get('s')) r.settings = true;
   return r;
@@ -25,6 +26,7 @@ export function buildHash(r: Route): string {
   if (r.view === 'folder') p += `f/${encodeURIComponent(r.arg ?? '')}`;
   else if (r.view === 'tag') p += `t/${encodeURIComponent(r.arg ?? '')}`;
   else if (r.view === 'trash') p += 'trash';
+  else if (r.view === 'fav') p += 'fav';
   const q = new URLSearchParams();
   if (r.note) q.set('n', r.note);
   if (r.settings) q.set('s', '1');

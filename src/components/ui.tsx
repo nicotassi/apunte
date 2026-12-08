@@ -5,7 +5,7 @@ import { Icon } from './Icons';
 export function IconBtn({ icon, label, onClick, active, size = 20, disabled }: { icon: string; label: string; onClick?: () => void; active?: boolean; size?: number; disabled?: boolean }) {
   return (
     <button className={`icon-btn${active ? ' on' : ''}`} onClick={onClick} aria-label={label} title={label} disabled={disabled} type="button">
-      <Icon name={icon} size={size} fill={active && icon === 'pin'} />
+      <Icon name={icon} size={size} fill={active && (icon === 'pin' || icon === 'star')} />
     </button>
   );
 }

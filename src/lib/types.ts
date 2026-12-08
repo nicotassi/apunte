@@ -7,11 +7,13 @@ export interface Note {
   body: string;
   folderId: string | null;
   tags: string[];
-  pinned: boolean;
+  pinned: boolean; // fijada arriba de la lista
+  favorite?: boolean; // marcada como favorita (se ve en "Favoritas", sin importar la carpeta)
   trashed: boolean;
   color?: NoteColor | null;
   createdAt: number;
-  updatedAt: number;
+  updatedAt: number; // cambia con cualquier modificación (sirve para sincronizar)
+  editedAt?: number; // última vez que se editó el título o el texto (es la "fecha de modificación" que se ve y se ordena)
 }
 
 export interface Folder {
@@ -33,6 +35,7 @@ export interface Settings {
   uiSize: 0 | 1 | 2 | 3; // tamaño de la interfaz de la app (no de las notas)
   textSize: 0 | 1 | 2; // tamaño del texto de las notas
   view: 'grid' | 'list' | 'large'; // cómo se ven las notas en la lista
+  sort: { by: 'modified' | 'created' | 'title'; dir: 'asc' | 'desc' }; // en qué orden se muestran
   titleFont: 'claude' | 'fraunces' | 'lora' | 'newsreader' | 'sans'; // letra de los títulos
   toolbar: string[]; // orden de los botones de la barra del editor (vacío = el de fábrica)
   bodyFont: 'inter' | 'claude' | 'system'; // letra del texto y de toda la app
@@ -55,6 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
   uiSize: 1,
   textSize: 1,
   view: 'grid',
+  sort: { by: 'modified', dir: 'desc' },
   titleFont: 'fraunces',
   bodyFont: 'inter',
   toolbar: [],

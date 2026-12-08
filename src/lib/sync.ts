@@ -173,7 +173,7 @@ export function referencedImages(notes: Note[]): Set<string> {
 
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 const sameContent = (a: Note, b: Note) =>
-  a.title === b.title && a.body === b.body && a.pinned === b.pinned && a.trashed === b.trashed &&
+  a.title === b.title && a.body === b.body && a.pinned === b.pinned && !!a.favorite === !!b.favorite && a.trashed === b.trashed &&
   a.folderId === b.folderId && a.tags.join(',') === b.tags.join(',') && (a.color ?? null) === (b.color ?? null);
 
 export async function runSync(remote: GitRemote, io: SyncIO, attempt = 0): Promise<SyncResult> {
@@ -226,10 +226,12 @@ export async function runSync(remote: GitRemote, io: SyncIO, attempt = 0): Promi
       folderId: folderByName(p.folder ?? r.folder),
       tags: p.tags,
       pinned: p.pinned,
+      favorite: p.favorite,
       trashed: p.trashed,
       color: p.color,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
+      editedAt: p.editedAt,
     };
   };
 
