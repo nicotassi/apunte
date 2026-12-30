@@ -4,6 +4,7 @@ Notas simples, rápidas y sin fricción. Pensada para el celular (PWA instalable
 
 - **Carpetas** (que se pueden anidar: subcarpetas, mover, renombrar) y **tags**.
 - **Cuentas con almacenamiento en la nube**: cada persona crea su cuenta (con un código de invitación) y sus notas quedan guardadas en la nube, privadas y separadas de las de los demás. Ver `supabase/README.md`.
+- **Sin copias "(conflicto)" de más**: solo se guardan las dos versiones de una nota cuando de verdad se escribieron textos distintos en dos lados. Una diferencia mínima (un salto de línea al final) o una versión vieja de lo mismo ya no crea copias. En Ajustes → Datos hay una limpieza de las copias idénticas que ya existan (van a la papelera).
 - **Favoritas** (estrella en la nota): una vista aparte con todas tus favoritas, sin sacarlas de su carpeta. **Ordenar** por fecha de modificación, de creación o alfabético, en los dos sentidos (marcar favorita, fijar o mover no cambia la fecha de modificación).
 - **Modo lectura** (botón del libro, arriba en la nota): la nota se ve formateada y no aparece el cursor ni el teclado al tocar el texto; las casillas y los enlaces siguen funcionando.
 - **Barra de herramientas a tu gusto**: mantené apretado un botón y arrastralo para cambiarlo de lugar (se guarda; en Ajustes se puede volver al orden de fábrica).

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { useStore, setSettings, syncNow, disconnectSync, importAll, emptyTrash, githubConfigured } from '../lib/store';
+import { useStore, setSettings, syncNow, disconnectSync, importAll, emptyTrash, githubConfigured, updateNote } from '../lib/store';
+import { analyzeConflicts } from '../lib/conflicts';
 import { closeOverlay, type Route } from '../lib/router';
 import { exportBackup, readImportFile } from '../lib/io';
 import { exportPdf } from '../lib/pdf';
@@ -38,6 +39,18 @@ export function Settings({ route }: { route: Route }) {
     setMsg('');
     setSettings({ sync: { ...settings.sync, repo: r, token: token.trim() } });
     void syncNow();
+  };
+
+  /** Manda a la papelera las notas "(conflicto)" que son copias idénticas de otra nota (se pueden recuperar desde ahí). */
+  const cleanConflicts = () => {
+    const rep = analyzeConflicts(Object.values(notes));
+    if (!rep.total) { setMsg('No hay notas con "(conflicto)".'); return; }
+    if (!rep.duplicates.length) { setMsg(`Hay ${rep.total} ${rep.total === 1 ? 'nota' : 'notas'} con "(conflicto)", pero tienen contenido distinto al de las demás: revisalas una por una (buscá "conflicto").`); return; }
+    const resto = rep.total - rep.duplicates.length;
+    const ok = confirm(`Encontré ${rep.total} notas con "(conflicto)".\n\n• ${rep.duplicates.length} son copias idénticas de otra nota: las mando a la papelera (las podés recuperar desde ahí).\n• ${resto} ${resto === 1 ? 'tiene' : 'tienen'} contenido distinto: ${resto === 1 ? 'la dejo' : 'las dejo'} para que ${resto === 1 ? 'la' : 'las'} revises.\n\n¿Seguir?`);
+    if (!ok) return;
+    rep.duplicates.forEach((n) => updateNote(n.id, { trashed: true }));
+    setMsg(`Listo: ${rep.duplicates.length} copias a la papelera.${resto ? ` Quedan ${resto} para revisar (buscá "conflicto").` : ''}`);
   };
 
   const doImport = async (files: File[]) => {
@@ -162,6 +175,7 @@ export function Settings({ route }: { route: Route }) {
             <div className="col gap">
               <button className="btn" onClick={() => void exportBackup()} type="button"><Icon name="download" size={16} /> Descargar copia de seguridad</button>
               <button className="btn" onClick={() => fileRef.current?.click()} type="button"><Icon name="restore" size={16} /> Importar copia o archivos .md</button>
+              <button className="btn" onClick={cleanConflicts} type="button"><Icon name="duplicate" size={16} /> Limpiar copias de conflicto</button>
               <button className="btn" onClick={() => { const list = Object.values(notes).filter((n) => !n.trashed).sort((a, b) => b.updatedAt - a.updatedAt); if (list.length) void exportPdf(list, 'Apunte — todas las notas'); }} type="button"><Icon name="pdf" size={16} /> Exportar todas las notas a PDF</button>
               {trashCount > 0 && <button className="btn danger" onClick={() => { if (confirm(`¿Vaciar la papelera (${trashCount})?`)) emptyTrash(); }} type="button"><Icon name="trash" size={16} /> Vaciar papelera ({trashCount})</button>}
             </div>

@@ -63,7 +63,7 @@ test('frontmatter: ida y vuelta con acentos, comillas y tags', () => {
   assert.equal(p.pinned, true);
   assert.equal(p.createdAt, n.createdAt);
   assert.equal(p.updatedAt, n.updatedAt);
-  assert.equal(p.body, n.body.replace(/\n$/, ''));
+  assert.equal(p.body, n.body, 'el texto vuelve exactamente igual (con su salto de línea final)');
 });
 
 test('frontmatter: texto sin encabezado no es una nota de Apunte', () => {

@@ -2,6 +2,7 @@ import type { Folder, Note } from './types';
 import { NOTE_COLORS, type NoteColor } from './types';
 import { folderPath } from './folders';
 import { nid } from './util';
+import { conflictTitle, resolveDivergence, sameContent } from './notediff';
 import { referencedImages } from './sync';
 import { CLOUD } from './config';
 import { getToken, useAccount } from './account';
@@ -46,10 +47,6 @@ const toNote = (r: CloudRow, folderId: string | null): Note => ({
   id: r.id, title: r.title, body: r.body, folderId, tags: r.tags ?? [], pinned: r.pinned, favorite: !!r.favorite, trashed: r.trashed,
   color: NOTE_COLORS.includes(r.color as NoteColor) ? (r.color as NoteColor) : null, createdAt: r.created_at, updatedAt: r.updated_at, editedAt: r.edited_at ?? r.updated_at,
 });
-
-const sameContent = (a: Note, b: Note) =>
-  a.title === b.title && a.body === b.body && a.pinned === b.pinned && !!a.favorite === !!b.favorite && a.trashed === b.trashed &&
-  a.folderId === b.folderId && a.tags.join(',') === b.tags.join(',') && (a.color ?? null) === (b.color ?? null);
 
 export async function runCloudSync(remote: CloudRemote, io: CloudIO, uid: string, attempt = 0): Promise<CloudResult> {
   let state: CloudState = io.state();
@@ -103,9 +100,13 @@ export async function runCloudSync(remote: CloudRemote, io: CloudIO, uid: string
     const lChanged = !s || s.deleted || l.updatedAt !== s.updatedAt;
     if (!lChanged) { take(); continue; }
     if (sameContent(l, rn)) { rows[id] = { rev: r.rev, updatedAt: l.updatedAt }; continue; }
-    // se editó en los dos lados: se conservan las dos versiones
+    // se editó en los dos lados
+    const verdict = resolveDivergence(l, rn);
+    if (verdict === 'local') { pushes.set(id, { note: l, base: r.rev }); continue; } // el servidor tiene una versión vieja (o solo difiere en algo menor)
+    if (verdict === 'remote') { take(); continue; }
+    // los textos son realmente distintos: se conservan las dos versiones
     conflicts++;
-    const copyOf = (n: Note): Note => ({ ...n, id: nid(), title: `${n.title || 'Sin título'} (conflicto)`, pinned: false, createdAt: Date.now(), updatedAt: Date.now() });
+    const copyOf = (n: Note): Note => ({ ...n, id: nid(), title: conflictTitle(n.title), pinned: false, createdAt: Date.now(), updatedAt: Date.now() });
     if (l.updatedAt >= rn.updatedAt) {
       pushes.set(id, { note: l, base: r.rev });
       const c = copyOf(rn); upsert.push(c); pushes.set(c.id, { note: c, base: null });

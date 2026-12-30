@@ -28,7 +28,8 @@ export function serializeNote(n: Note, folderName: string | null): string {
   lines.push(`updated: ${JSON.stringify(new Date(n.updatedAt).toISOString())}`);
   if (n.editedAt && n.editedAt !== n.updatedAt) lines.push(`edited: ${JSON.stringify(new Date(n.editedAt).toISOString())}`);
   lines.push('---', '');
-  return lines.join('\n') + n.body + (n.body.endsWith('\n') ? '' : '\n');
+  // El texto se guarda tal cual y siempre termina con un salto de línea "de cierre" que se quita al leer (así no se pierde ningún salto)
+  return lines.join('\n') + n.body + '\n';
 }
 
 export interface ParsedNote {
@@ -47,10 +48,12 @@ export interface ParsedNote {
 }
 
 export function parseNote(text: string): ParsedNote | null {
-  const m = text.replace(/^﻿/, '').replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  const raw = text.replace(/^\uFEFF/, '');
+  const crlf = raw.startsWith('---\r\n'); // archivo editado en Windows
+  const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
   if (!m) return null;
   const meta: Record<string, unknown> = {};
-  for (const line of m[1].split('\n')) {
+  for (const line of m[1].split(/\r?\n/)) {
     const i = line.indexOf(':');
     if (i < 1) continue;
     const key = line.slice(0, i).trim();
@@ -66,7 +69,7 @@ export function parseNote(text: string): ParsedNote | null {
     const t = typeof v === 'string' ? Date.parse(v) : NaN;
     return Number.isFinite(t) ? t : Date.now();
   };
-  let body = m[2];
+  let body = crlf ? m[2].replace(/\r\n/g, '\n') : m[2]; // el texto no se toca (salvo en archivos de Windows)
   if (body.endsWith('\n')) body = body.slice(0, -1);
   return {
     id: meta.id,

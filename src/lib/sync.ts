@@ -2,6 +2,7 @@ import type { Folder, Note, SyncState } from './types';
 import { parseNote, serializeNote } from './frontmatter';
 import { nid, safeName, slug } from './util';
 import { folderPath } from './folders';
+import { conflictTitle, resolveDivergence, sameContent } from './notediff';
 
 /* ───────────── Cliente mínimo de Git (REST de GitHub) ───────────── */
 
@@ -172,10 +173,6 @@ export function referencedImages(notes: Note[]): Set<string> {
 }
 
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
-const sameContent = (a: Note, b: Note) =>
-  a.title === b.title && a.body === b.body && a.pinned === b.pinned && !!a.favorite === !!b.favorite && a.trashed === b.trashed &&
-  a.folderId === b.folderId && a.tags.join(',') === b.tags.join(',') && (a.color ?? null) === (b.color ?? null);
-
 export async function runSync(remote: GitRemote, io: SyncIO, attempt = 0): Promise<SyncResult> {
   let head = await remote.head();
   if (!head) {
@@ -271,8 +268,16 @@ export async function runSync(remote: GitRemote, io: SyncIO, attempt = 0): Promi
         state.files[id] = { path: r.path, sha: r.sha, updatedAt: l.updatedAt };
         continue;
       }
+      const verdict = resolveDivergence(l, rn);
+      if (verdict === 'local') { push.push(l); continue; } // GitHub tiene una versión vieja (o solo difiere en algo menor): se sube la de acá
+      if (verdict === 'remote') {
+        upsert.push(rn);
+        state.files[id] = { path: r.path, sha: r.sha, updatedAt: rn.updatedAt };
+        pulled++;
+        continue;
+      }
       conflicts++;
-      const copyOf = (n: Note): Note => ({ ...n, id: nid(), title: `${n.title || 'Sin título'} (conflicto)`, pinned: false, createdAt: Date.now(), updatedAt: Date.now() });
+      const copyOf = (n: Note): Note => ({ ...n, id: nid(), title: conflictTitle(n.title), pinned: false, createdAt: Date.now(), updatedAt: Date.now() });
       if (l.updatedAt >= rn.updatedAt) {
         push.push(l);
         const c = copyOf(rn);
